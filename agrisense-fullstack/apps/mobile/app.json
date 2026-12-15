@@ -1,0 +1,17 @@
+{
+  "expo": {
+    "name": "AgriSense Kenya",
+    "slug": "agrisense-kenya",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "icon": "./assets/icon.png",
+    "splash": { "image": "./assets/splash.png", "resizeMode": "contain", "backgroundColor": "#1F5E3D" },
+    "ios": { "supportsTablet": false, "bundleIdentifier": "ke.agrisense.app" },
+    "android": {
+      "package": "ke.agrisense.app",
+      "adaptiveIcon": { "foregroundImage": "./assets/icon.png", "backgroundColor": "#1F5E3D" }
+    },
+    "extra": { "apiUrlNote": "Set EXPO_PUBLIC_API_URL at build time. Production must be https." }
+  }
+}

@@ -1,0 +1,290 @@
+/* AgriSense web UI library. Tokens mirror packages/shared/src/theme.ts.
+   Accessibility: AA contrast, 48px targets, visible focus, scalable rem type, reduced-motion respected. */
+:root {
+  --as-bg: #f6f8f5;
+  --as-surface: #ffffff;
+  --as-text: #14231a;
+  --as-text-muted: #4a5a50;
+  --as-border: #b9c4bc;
+  --as-primary: #1f5e3d;
+  --as-primary-text: #ffffff;
+  --as-primary-pressed: #174a30;
+  --as-danger: #a12a1f;
+  --as-danger-bg: #fdecea;
+  --as-focus: #0b57d0;
+  --as-info-bg: #e8f0fe;
+  --as-warn-bg: #fff3cd;
+  --as-warn-text: #5f4300;
+  --as-radius: 10px;
+  --as-target: 3rem;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  font-size: 100%; /* respects the user's browser text size */
+}
+
+body {
+  margin: 0;
+  background: var(--as-bg);
+  color: var(--as-text);
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  line-height: 1.5;
+}
+
+/* Long emails, zone names and messages must wrap instead of widening the page on phones. */
+p,
+dd,
+li,
+td,
+th,
+h1,
+h2,
+h3 {
+  overflow-wrap: anywhere;
+}
+.as-card {
+  min-width: 0;
+}
+
+:focus-visible {
+  outline: 3px solid var(--as-focus);
+  outline-offset: 2px;
+}
+
+.as-visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* ---- Layout ---- */
+.as-skip {
+  position: absolute;
+  left: 0.5rem;
+  top: -4rem;
+  background: var(--as-primary);
+  color: var(--as-primary-text);
+  padding: 0.75rem 1rem;
+  border-radius: var(--as-radius);
+  z-index: 100;
+}
+.as-skip:focus {
+  top: 0.5rem;
+}
+.as-header {
+  background: var(--as-primary);
+  color: var(--as-primary-text);
+}
+.as-header__inner {
+  max-width: 72rem;
+  margin: 0 auto;
+  padding: 0.75rem 1rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+.as-brand {
+  font-size: 1.25rem;
+  font-weight: 700;
+  margin: 0;
+}
+.as-main {
+  max-width: 72rem;
+  margin: 0 auto;
+  padding: 1.5rem 1rem 3rem;
+}
+.as-main--narrow {
+  max-width: 30rem;
+}
+.as-footer {
+  max-width: 72rem;
+  margin: 0 auto;
+  padding: 1rem;
+  color: var(--as-text-muted);
+  font-size: 0.875rem;
+}
+
+/* ---- Card ---- */
+.as-card {
+  background: var(--as-surface);
+  border: 1px solid var(--as-border);
+  border-radius: var(--as-radius);
+  padding: 1.25rem;
+}
+.as-card__title {
+  margin: 0 0 0.75rem;
+  font-size: 1.125rem;
+}
+
+/* ---- Button ---- */
+.as-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: var(--as-target);
+  min-width: var(--as-target);
+  padding: 0.5rem 1.25rem;
+  border-radius: var(--as-radius);
+  border: 2px solid transparent;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  text-decoration: none;
+}
+.as-btn--primary {
+  background: var(--as-primary);
+  color: var(--as-primary-text);
+}
+.as-btn--primary:hover:not(:disabled) {
+  background: var(--as-primary-pressed);
+}
+.as-btn--secondary {
+  background: var(--as-surface);
+  color: var(--as-primary);
+  border-color: var(--as-primary);
+}
+.as-btn--secondary:hover:not(:disabled) {
+  background: #eaf3ed;
+}
+.as-btn--danger {
+  background: var(--as-danger);
+  color: #fff;
+}
+.as-btn--ghost {
+  background: transparent;
+  color: inherit;
+  border-color: currentColor;
+}
+.as-btn--block {
+  width: 100%;
+}
+.as-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+/* ---- Input ---- */
+.as-field {
+  margin-bottom: 1rem;
+}
+.as-label {
+  display: block;
+  font-weight: 600;
+  margin-bottom: 0.25rem;
+}
+.as-hint {
+  color: var(--as-text-muted);
+  font-size: 0.875rem;
+  margin: 0 0 0.25rem;
+}
+.as-input-wrap {
+  display: flex;
+  gap: 0.5rem;
+}
+.as-input {
+  flex: 1;
+  min-height: var(--as-target);
+  padding: 0.5rem 0.75rem;
+  border: 2px solid var(--as-border);
+  border-radius: var(--as-radius);
+  background: var(--as-surface);
+  color: var(--as-text);
+  font: inherit;
+  min-width: 0;
+}
+.as-input[aria-invalid="true"] {
+  border-color: var(--as-danger);
+}
+.as-error {
+  color: var(--as-danger);
+  font-weight: 600;
+  margin: 0.25rem 0 0;
+  font-size: 0.9375rem;
+}
+
+/* ---- Alert ---- */
+.as-alert {
+  border-radius: var(--as-radius);
+  padding: 0.75rem 1rem;
+  margin: 0 0 1rem;
+  border: 1px solid transparent;
+}
+.as-alert--error {
+  background: var(--as-danger-bg);
+  color: var(--as-danger);
+  border-color: var(--as-danger);
+}
+.as-alert--info {
+  background: var(--as-info-bg);
+  color: #0b3b8f;
+  border-color: #0b3b8f;
+}
+.as-alert--warning {
+  background: var(--as-warn-bg);
+  color: var(--as-warn-text);
+  border-color: var(--as-warn-text);
+}
+
+/* ---- Risk badge ---- */
+.as-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.125rem 0.625rem;
+  border-radius: 999px;
+  font-weight: 700;
+  font-size: 0.875rem;
+  border: 1px solid currentColor;
+}
+.as-badge--Normal {
+  background: #dcfce7;
+  color: #14532d;
+}
+.as-badge--Watch {
+  background: #fef3c7;
+  color: #5f4300;
+}
+.as-badge--Alert {
+  background: #ffe4cc;
+  color: #7a2e00;
+}
+.as-badge--Severe {
+  background: #fee2e2;
+  color: #7f1010;
+}
+
+/* ---- Spinner ---- */
+.as-spinner {
+  width: 1.25rem;
+  height: 1.25rem;
+  border: 3px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  display: inline-block;
+  animation: as-spin 0.8s linear infinite;
+}
+@keyframes as-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .as-spinner {
+    animation-duration: 3s;
+  }
+}

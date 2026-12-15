@@ -1,0 +1,79 @@
+# AgriSense Kenya v2 - configuration
+# Everything a user should change lives here. Nothing is hard-coded in the modules.
+
+project:
+  name: "AgriSense Kenya v2"
+  pilot_area: "West Kano Irrigation Scheme, Kisumu County"
+  output_dir: "outputs"
+  data_dir: "data"
+
+# ---------------------------------------------------------------------------
+# Area of interest.
+# IMPORTANT: the bbox below is an APPROXIMATE placeholder around the Kano Plains.
+# Replace it with the real scheme boundary (upload as a GEE asset and set
+# aoi.asset_id) before you trust any result. Do not reuse the Kimathi campus file.
+# ---------------------------------------------------------------------------
+aoi:
+  asset_id: null                 # e.g. "projects/<your-project>/assets/west_kano_boundary"
+  bbox: [34.85, -0.30, 35.05, -0.10]   # [min_lon, min_lat, max_lon, max_lat]  PLACEHOLDER
+  grid_size_m: 1000              # zone size when no plot/field polygons are supplied
+  utm_epsg: "EPSG:32736"         # UTM 36S
+  min_cropland_fraction: 0.15    # drop zones with less cropland than this
+  cropland_only: true            # mask imagery to ESA WorldCover cropland before averaging
+
+gee:
+  project: null                  # your Google Cloud project id registered for Earth Engine
+  start_date: "2018-01-01"
+  end_date: "2026-11-30"
+  scale_m: 20
+  cloud_score_min: 0.60          # Cloud Score+ cs_cdf threshold (higher = stricter)
+  min_pixels_per_zone: 5
+
+# ---------------------------------------------------------------------------
+# Features and model
+# ---------------------------------------------------------------------------
+features:
+  train_end: "2024-12-31"        # climatology and gap-fill models are fitted ONLY up to here
+  max_ffill_dekads: 2            # causal carry-forward limit for optical gaps
+  sar_gapfill: true
+  min_std: 0.03                  # floor for NDVI std when computing z-scores
+
+model:
+  horizon_dekads: 3              # 3 dekads = ~30 days ahead
+  test_start: "2025-01-01"       # out-of-time test period (never used for tuning)
+  optuna_trials: 25
+  cv_folds: 3
+  calibration_days: 730          # final N days of training used for conformal band + event threshold
+  seed: 42
+  quantiles: [0.1, 0.5, 0.9]
+
+# ---------------------------------------------------------------------------
+# Risk rules. These are transparent and meant to be CALIBRATED against the
+# ground-truth survey (see survey/ and agrisense/validate_survey.py).
+# ---------------------------------------------------------------------------
+risk:
+  class_edges: [0.25, 0.50, 0.75]      # Normal | Watch | Alert | Severe
+  drought:
+    vci_weight: 0.5
+    z_weight: 0.3
+    rain_weight: 0.2
+    vci_ref: 0.5                       # VCI at/above this = no stress contribution
+    z_ref: 2.0
+    rain_deficit_ref: 0.6
+  flood:
+    vv_abs_db: -15.0                   # open-water-like backscatter
+    vv_drop_db: -3.0                   # drop versus the zone's recent median
+    rain_ratio_ref: 1.0
+  downside_vci: 0.20                   # q10 forecast VCI below this ...
+  downside_min_negative_z: -0.5        # ... AND median forecast z at/below this sets the downside flag
+
+seasons:
+  # month ranges (inclusive). Season label = "<year of start>-<name>".
+  long_rains: [3, 8]
+  short_rains: [9, 2]
+  loss_threshold_pct: 30               # yield loss that counts as a damaging season
+
+alerts:
+  min_class: "Watch"
+  sms_max_chars: 160
+  languages: ["en", "sw"]

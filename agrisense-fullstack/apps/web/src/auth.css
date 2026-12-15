@@ -1,0 +1,340 @@
+.as-auth {
+  min-height: 100vh;
+  padding: clamp(1rem, 3vw, 2.5rem);
+  display: grid;
+  place-items: center;
+  background:
+    radial-gradient(ellipse at 12% 90%, rgba(201, 218, 183, 0.38), transparent 34rem),
+    #f5f7f1;
+}
+
+.as-auth__frame {
+  width: min(100%, 76rem);
+  min-height: min(52rem, calc(100vh - 5rem));
+  display: grid;
+  grid-template-columns: minmax(0, 1.08fr) minmax(26rem, 0.92fr);
+  overflow: hidden;
+  border: 1px solid rgba(30, 65, 48, 0.12);
+  border-radius: 1.75rem;
+  background: #fffefa;
+  box-shadow: 0 2rem 5rem rgba(37, 59, 43, 0.12), 0 0.25rem 0.75rem rgba(37, 59, 43, 0.05);
+}
+
+.as-auth__story {
+  position: relative;
+  min-height: 100%;
+  padding: clamp(2rem, 4vw, 3.75rem);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  color: #fffdf3;
+  background:
+    radial-gradient(ellipse at 0% 100%, rgba(160, 190, 130, 0.2), transparent 55%),
+    linear-gradient(145deg, #1d4939, #12372f 72%);
+}
+
+.as-auth__brand {
+  z-index: 1;
+  display: inline-flex;
+  width: fit-content;
+  align-items: center;
+  gap: 0.75rem;
+  color: inherit;
+  text-decoration: none;
+}
+
+.as-brand-mark {
+  flex: none;
+  width: 3rem;
+  height: 3rem;
+  color: #78a878;
+}
+
+.as-auth__brand-name {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.4rem;
+  font-size: 1.2rem;
+  font-weight: 750;
+  letter-spacing: -0.035em;
+}
+
+.as-auth__brand-name > span {
+  color: #b7cd8b;
+  font-size: 0.62rem;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+}
+
+.as-auth__story-copy {
+  position: relative;
+  z-index: 1;
+  max-width: 34rem;
+  margin: clamp(3rem, 8vh, 5.75rem) 0 1.7rem;
+}
+
+.as-auth__eyebrow {
+  margin: 0 0 1rem;
+  color: #c7d8a4;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+}
+
+.as-auth__story h1 {
+  margin: 0;
+  color: #fffdf3;
+  font-size: clamp(2.5rem, 4.3vw, 4.1rem);
+  line-height: 1.02;
+  letter-spacing: -0.065em;
+}
+
+.as-auth__story-copy > p:last-child {
+  max-width: 29rem;
+  margin: 1.25rem 0 0;
+  color: #d3e0d3;
+  font-size: 1.02rem;
+  line-height: 1.7;
+}
+
+.as-auth-illustration {
+  display: block;
+  width: 100%;
+  margin: auto 0 1.5rem;
+  filter: drop-shadow(0 1.3rem 1.5rem rgba(5, 23, 18, 0.12));
+}
+
+.as-auth__content {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: clamp(2rem, 5vw, 4.5rem);
+}
+
+.as-auth__mobile-brand {
+  display: none;
+}
+
+.as-auth-card {
+  width: 100%;
+  max-width: 27rem;
+  margin: auto;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.as-auth-card__eyebrow {
+  margin: 0 0 0.65rem;
+  color: #557a5e;
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+}
+
+.as-auth-card h2 {
+  margin: 0;
+  color: #183728;
+  font-size: clamp(2rem, 3vw, 2.65rem);
+  line-height: 1.12;
+  letter-spacing: -0.055em;
+}
+
+.as-auth-card__intro {
+  margin: 0.8rem 0 2rem;
+  color: #58665b;
+  line-height: 1.65;
+}
+
+.as-auth-card form {
+  margin-top: 1.5rem;
+}
+
+.as-auth-card .as-field {
+  margin-bottom: 1.15rem;
+}
+
+.as-auth-card .as-label {
+  margin-bottom: 0.4rem;
+  color: #263d2e;
+  font-size: 0.91rem;
+}
+
+.as-auth-card .as-input {
+  min-height: 3.35rem;
+  border: 1px solid #cbd4c8;
+  border-radius: 0.8rem;
+  background: #fff;
+  transition: border-color 140ms ease, box-shadow 140ms ease, background 140ms ease;
+}
+
+.as-auth-card .as-input:hover {
+  border-color: #8fa391;
+}
+
+.as-auth-card .as-input:focus {
+  border-color: #2e704c;
+  outline: 0;
+  box-shadow: 0 0 0 3px rgba(46, 112, 76, 0.16);
+}
+
+.as-auth-card .as-input-wrap {
+  gap: 0.55rem;
+}
+
+.as-auth-card .as-input-wrap .as-btn {
+  min-height: 3.35rem;
+  border-radius: 0.8rem;
+}
+
+.as-auth-card .as-btn--primary {
+  min-height: 3.45rem;
+  margin-top: 0.3rem;
+  border-radius: 0.8rem;
+  background: #245c3e;
+  box-shadow: 0 0.55rem 1rem rgba(36, 92, 62, 0.18);
+  transition: background 140ms ease, transform 140ms ease, box-shadow 140ms ease;
+}
+
+.as-auth-card .as-btn--primary:hover:not(:disabled) {
+  background: #194b32;
+  box-shadow: 0 0.75rem 1.2rem rgba(36, 92, 62, 0.22);
+  transform: translateY(-1px);
+}
+
+.as-auth-card__switch {
+  margin: 1.4rem 0 0;
+  color: #58665b;
+  text-align: center;
+  font-size: 0.92rem;
+}
+
+.as-auth-card__switch a {
+  color: #245c3e;
+  font-weight: 750;
+  text-underline-offset: 0.18em;
+}
+
+.as-auth-card__verify-actions {
+  display: grid;
+  gap: 0.7rem;
+  margin-top: 1rem;
+}
+
+.as-auth-card__verify-actions .as-btn--ghost {
+  color: #58665b;
+  border-color: transparent;
+}
+
+@media (max-width: 900px) {
+  .as-auth__frame {
+    grid-template-columns: minmax(0, 0.95fr) minmax(25rem, 1.05fr);
+  }
+
+  .as-auth__story {
+    padding: 2rem;
+  }
+
+  .as-auth__content {
+    padding: 2.5rem;
+  }
+}
+
+@media (max-width: 700px) {
+  .as-auth {
+    display: block;
+    padding: 0;
+    background: #fffefa;
+  }
+
+  .as-auth__frame {
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    overflow: visible;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  .as-auth__story {
+    min-height: 0;
+    padding: 1.2rem 1.35rem 1.6rem;
+    border-radius: 0 0 1.5rem 1.5rem;
+  }
+
+  .as-auth__brand {
+    display: none;
+  }
+
+  .as-auth__story-copy {
+    margin: 1rem 0 0;
+  }
+
+  .as-auth__story-copy .as-auth__eyebrow {
+    margin-bottom: 0.5rem;
+    font-size: 0.62rem;
+  }
+
+  .as-auth__story h1 {
+    max-width: 28rem;
+    font-size: clamp(1.7rem, 7vw, 2.4rem);
+    letter-spacing: -0.05em;
+  }
+
+  .as-auth__story-copy > p:last-child {
+    max-width: 35rem;
+    margin-top: 0.6rem;
+    font-size: 0.88rem;
+    line-height: 1.5;
+  }
+
+  .as-auth-illustration {
+    display: none;
+  }
+
+  .as-auth__content {
+    flex: 1;
+    justify-content: flex-start;
+    padding: 1.2rem 1.35rem 2rem;
+  }
+
+  .as-auth__mobile-brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.6rem;
+    margin-bottom: 1.6rem;
+    color: #183728;
+  }
+
+  .as-auth__mobile-brand .as-brand-mark {
+    width: 2.4rem;
+    height: 2.4rem;
+  }
+
+  .as-auth__mobile-brand .as-auth__brand-name {
+    font-size: 1.05rem;
+  }
+
+  .as-auth-card {
+    max-width: 34rem;
+    margin: 0 auto;
+  }
+
+  .as-auth-card h2 {
+    font-size: 2rem;
+  }
+
+  .as-auth-card__intro {
+    margin-bottom: 1.45rem;
+  }
+
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .as-auth-card .as-input,
+  .as-auth-card .as-btn--primary {
+    transition: none;
+  }
+}

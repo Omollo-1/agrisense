@@ -1,0 +1,114 @@
+# AgriSense Kenya - CI/CD for API (Azure App Service) and Web (Azure Static Web Apps).
+# Mobile has its own pipeline: azure-pipelines-mobile.yml
+# Setup steps: docs/AZURE_DEVOPS.md
+trigger:
+  branches:
+    include: [main]
+  paths:
+    exclude: ["docs/**", "*.md", "azure-pipelines-mobile.yml"]
+pr:
+  branches:
+    include: [main]
+
+variables:
+  - group: agrisense-prod        # linked to Key Vault: DB_PASSWORD, JWT_SECRET, SWA_DEPLOY_TOKEN. Plus plain vars below.
+  - name: nodeVersion
+    value: "22.x"
+
+resources:
+  containers:
+    - container: mysql
+      image: mysql:8.0
+      ports: ["3306:3306"]
+      env:
+        MYSQL_ROOT_PASSWORD: ci_root_pw
+        MYSQL_DATABASE: agrisense_test
+
+stages:
+  # ------------------------------------------------------------------ CI (runs on PRs and main)
+  - stage: CI
+    jobs:
+      - job: build_test
+        pool:
+          vmImage: ubuntu-latest
+        services:
+          mysql: mysql
+        steps:
+          - task: NodeTool@0
+            inputs: { versionSpec: $(nodeVersion) }
+          - script: npm ci
+            displayName: Install
+          - script: npm run typecheck
+            displayName: Typecheck (all workspaces)
+          - script: |
+              # wait for the MySQL service container
+              for i in $(seq 1 30); do mysqladmin ping -h 127.0.0.1 -uroot -pci_root_pw --silent && break; sleep 2; done
+            displayName: Wait for MySQL
+          - script: npm test
+            displayName: Tests (shared, ui, api against MySQL, web, mobile)
+            env:
+              TEST_DB_HOST: 127.0.0.1
+              TEST_DB_USER: root
+              TEST_DB_PASSWORD: ci_root_pw
+              TEST_DB_NAME: agrisense_test
+          - script: npm run build
+            displayName: Build API bundle and web
+            env:
+              VITE_API_URL: $(WEB_API_URL)
+          - script: |
+              # Replace the CSP placeholder with the real API origin
+              sed -i "s#__API_ORIGIN__#$(WEB_API_URL)#g" apps/web/dist/staticwebapp.config.json
+              grep -q "__API_ORIGIN__" apps/web/dist/staticwebapp.config.json && { echo "placeholder left in CSP"; exit 1; } || true
+            displayName: Set CSP API origin
+          - task: ArchiveFiles@2
+            inputs:
+              rootFolderOrFile: apps/api/dist
+              includeRootFolder: false
+              archiveFile: $(Build.ArtifactStagingDirectory)/api.zip
+          - publish: $(Build.ArtifactStagingDirectory)/api.zip
+            artifact: api
+          - publish: apps/web/dist
+            artifact: web
+
+  # ------------------------------------------------------------------ CD (main only, needs approval on the 'production' environment)
+  - stage: Deploy
+    dependsOn: CI
+    condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'))
+    jobs:
+      - deployment: api
+        environment: production
+        pool: { vmImage: ubuntu-latest }
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - download: current
+                  artifact: api
+                - task: AzureWebApp@1
+                  inputs:
+                    azureSubscription: $(AZURE_SERVICE_CONNECTION)
+                    appType: webAppLinux
+                    appName: $(API_APP_NAME)
+                    package: $(Pipeline.Workspace)/api/api.zip
+                    startUpCommand: node server.js
+                - script: |
+                    sleep 20
+                    curl --fail --retry 6 --retry-delay 10 "$(WEB_API_URL)/api/health"
+                  displayName: Health check
+      - deployment: web
+        dependsOn: api
+        environment: production
+        pool: { vmImage: ubuntu-latest }
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - download: current
+                  artifact: web
+                - task: AzureStaticWebApp@0
+                  inputs:
+                    app_location: ""
+                    skip_app_build: true
+                    skip_api_build: true
+                    cwd: $(Pipeline.Workspace)/web
+                    azure_static_web_apps_api_token: $(SWA_DEPLOY_TOKEN)

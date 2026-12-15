@@ -1,0 +1,23 @@
+# Mobile CI (+ optional EAS build). Manual or on changes under apps/mobile and shared packages.
+trigger:
+  branches: { include: [main] }
+  paths: { include: [apps/mobile/*, packages/shared/*, packages/ui-mobile/*] }
+
+pool: { vmImage: ubuntu-latest }
+
+steps:
+  - task: NodeTool@0
+    inputs: { versionSpec: "22.x" }
+  - script: npm ci
+    displayName: Install
+  - script: npm run typecheck -w @agrisense/mobile -w @agrisense/ui-mobile -w @agrisense/shared
+    displayName: Typecheck
+  - script: npm test -w @agrisense/mobile -w @agrisense/shared
+    displayName: Tests
+  - script: EXPO_PUBLIC_API_URL=$(MOBILE_API_URL) CI=1 npx expo export --platform android --output-dir $(Build.ArtifactStagingDirectory)/android
+    workingDirectory: apps/mobile
+    displayName: Verify the app bundles (Metro)
+  # Store-ready binaries are built by Expo EAS (needs EXPO_TOKEN secret + eas.json). Uncomment when set up:
+  # - script: npx eas-cli build --platform android --profile production --non-interactive --no-wait
+  #   workingDirectory: apps/mobile
+  #   env: { EXPO_TOKEN: $(EXPO_TOKEN), EXPO_PUBLIC_API_URL: $(MOBILE_API_URL) }

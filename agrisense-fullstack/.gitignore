@@ -1,0 +1,14 @@
+node_modules/
+dist/
+build/
+coverage/
+.env
+.env.*
+!.env.example
+.expo/
+*.log
+.DS_Store
+__pycache__/
+.pytest_cache/
+services/ml/outputs/
+services/ml/data/
