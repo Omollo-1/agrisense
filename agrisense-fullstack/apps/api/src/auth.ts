@@ -148,6 +148,7 @@ export class AuthService {
   }
 
   private async createVerification(email: string, fullName: string, organisation: string | null, passwordHash: string): Promise<void> {
+    await this.db.query("DELETE FROM pending_registrations WHERE expires_at <= ?", [new Date()]);
     const code = String(randomInt(100_000, 1_000_000));
     const expiresAt = new Date(Date.now() + OTP_LIFETIME_MS);
     await this.db.query(

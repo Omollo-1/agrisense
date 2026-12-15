@@ -153,6 +153,19 @@ describe("email verification", () => {
     expect((pending as { attempts: number }[])[0]!.attempts).toBe(1);
   });
 
+  it("locks a code after five incorrect attempts until it is resent", async () => {
+    await register();
+    for (let attempt = 0; attempt < 5; attempt++) {
+      expect((await verify(goodUser.email, "000000")).status).toBe(400);
+    }
+
+    const lockedCode = sentCodes.filter((item) => item.email === goodUser.email).slice(-1)[0]!.code;
+    expect((await verify(goodUser.email, lockedCode)).status).toBe(400);
+
+    await request(app).post("/api/auth/resend-verification").send({ email: goodUser.email });
+    expect((await verifyLatest(goodUser.email)).status).toBe(200);
+  });
+
   it("resends a fresh code without revealing whether an address has a pending signup", async () => {
     await register();
     const res = await request(app).post("/api/auth/resend-verification").send({ email: goodUser.email });
