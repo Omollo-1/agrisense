@@ -8,16 +8,17 @@ Builds one dekadal (10-day) panel of zonal statistics per zone:
     climate   ERA5-Land daily aggregates          ->  temp_c, soil_moisture
 
 Imagery is masked to ESA WorldCover cropland first, so wetlands, papyrus and forest on
-the Kano Plains do not dilute the crop signal.
+the pilot area do not dilute the crop signal.
 
-NOTE: this module needs an authenticated Earth Engine session and could not be executed
-in the build environment. It is written against the public EE Python API; run
-`python -m agrisense.gee_data --check` first on a tiny bbox before the full pull.
+Authenticate with `earthengine authenticate` before running. Use `--check` for a one-year
+smoke test before the full pull.
 """
 from __future__ import annotations
 
 import argparse
 import logging
+import time
+from pathlib import Path
 from typing import Iterable
 
 import pandas as pd
@@ -34,44 +35,54 @@ CROPLAND_CLASS = 40
 
 
 def init_ee(project: str | None = None):
-    """Authenticate (first run, opens a prompt in Colab) and initialise Earth Engine."""
+    """Initialise Earth Engine using credentials configured outside this process."""
     import ee
 
-    try:
-        ee.Initialize(project=project)
-    except Exception:  # not authenticated yet
-        ee.Authenticate()
-        ee.Initialize(project=project)
+    if not project:
+        raise ValueError("Set gee.project in config.yaml to your registered Google Cloud project ID.")
+    ee.Initialize(project=project)
     return ee
+
+
+def _grid_zones(ee, geom, aoi):
+    proj = ee.Projection(aoi["utm_epsg"])
+    grid = geom.coveringGrid(proj, aoi["grid_size_m"])
+    return grid.map(lambda f: f.set("zone_id", ee.String("Z").cat(ee.String(f.get("system:index")).replace(",", "_"))))
 
 
 # --------------------------------------------------------------------------- zones
 def build_zones(ee, cfg):
     """Return an ee.FeatureCollection of zones.
 
-    Uses the uploaded boundary asset when set, otherwise the bbox. Zones are a regular grid
-    (cfg.aoi.grid_size_m). If you have field or plot polygons, upload them as an asset and
-    set aoi.asset_id to that asset instead: each feature then becomes a zone and must have a
-    string property `zone_id`.
+    Uses the configured boundary/zone asset when set, otherwise the bbox. Optional
+    `aoi.asset_filter` narrows a shared dataset (such as FAO GAUL) by property equality,
+    and `aoi.grid_over_asset` subdivides a boundary polygon into a regular `aoi.grid_size_m`
+    grid. If you have field or plot polygons, upload them as an asset and set `aoi.asset_id`
+    with `grid_over_asset: false`: each feature then becomes a zone with a `zone_id` property.
     """
     aoi = cfg["aoi"]
     if aoi.get("asset_id"):
         fc = ee.FeatureCollection(aoi["asset_id"])
+        for field, value in (aoi.get("asset_filter") or {}).items():
+            fc = fc.filter(ee.Filter.eq(field, value))
+        if aoi.get("grid_over_asset"):
+            return _grid_zones(ee, fc.geometry(), aoi)
         has_ids = fc.first().propertyNames().contains("zone_id")
         if not has_ids.getInfo():
             fc = fc.map(lambda f: f.set("zone_id", ee.String(f.id())))
         return fc
 
-    rect = ee.Geometry.Rectangle(aoi["bbox"])
-    proj = ee.Projection(aoi["utm_epsg"])
-    grid = rect.coveringGrid(proj, aoi["grid_size_m"])
-    return grid.map(lambda f: f.set("zone_id", ee.String("Z").cat(ee.String(f.get("system:index")).replace(",", "_"))))
+    return _grid_zones(ee, ee.Geometry.Rectangle(aoi["bbox"]), aoi)
 
 
 def cropland_fraction(ee, zones) -> pd.DataFrame:
     wc = ee.ImageCollection(WORLDCOVER).first().select("Map")
     crop = wc.eq(CROPLAND_CLASS).rename("cropland_frac")
-    out = crop.reduceRegions(collection=zones, reducer=ee.Reducer.mean(), scale=30)
+    out = crop.reduceRegions(
+        collection=zones,
+        reducer=ee.Reducer.mean().setOutputs(["cropland_frac"]),
+        scale=30,
+    )
     return _fc_to_df(out.select(["zone_id", "cropland_frac"], retainGeometry=False))
 
 
@@ -141,22 +152,33 @@ def _era5(ee, start, end, region):
     return ee.Image(ee.Algorithms.If(col.size().gt(0), col.map(_prep).mean(), empty))
 
 
-def _dekads(ee, year: int):
-    """Server-side list of {start, end, doy_idx} for the 36 dekads of a year."""
-
-    def _make(i):
-        i = ee.Number(i)
-        month = i.divide(3).floor().add(1)
-        d = i.mod(3)
-        mstart = ee.Date.fromYMD(year, month, 1)
-        start = mstart.advance(d.multiply(10), "day")
-        end = ee.Date(ee.Algorithms.If(d.lt(2), start.advance(10, "day"), mstart.advance(1, "month")))
-        return ee.Dictionary({"start": start, "end": end, "idx": i.add(1)})
-
-    return ee.List.sequence(0, 35).map(_make)
+def _dekad_specs(year: int) -> list[tuple[str, str, int]]:
+    """Return (start_iso, end_iso, dekad_of_year) for the 36 dekads of `year`."""
+    specs = []
+    for i in range(36):
+        month = (i // 3) + 1
+        d = i % 3
+        mstart = pd.Timestamp(year=year, month=month, day=1)
+        start = mstart + pd.Timedelta(days=d * 10)
+        end = start + pd.Timedelta(days=10) if d < 2 else mstart + pd.DateOffset(months=1)
+        specs.append((start.strftime("%Y-%m-%d"), end.strftime("%Y-%m-%d"), i + 1))
+    return specs
 
 
-def fetch_year(ee, zones, year: int, cfg) -> pd.DataFrame:
+def _with_ee_retry(fn, retries: int = 4, base_delay: float = 5.0):
+    """Retry transient Earth Engine rate-limit (429) errors with backoff."""
+    for attempt in range(retries + 1):
+        try:
+            return fn()
+        except Exception as exc:
+            if attempt == retries or ("429" not in str(exc) and "Too many concurrent aggregations" not in str(exc)):
+                raise
+            wait = base_delay * (2**attempt)
+            log.warning("Earth Engine busy (%s); retrying in %.0fs", exc, wait)
+            time.sleep(wait)
+
+
+def fetch_year(ee, zones, year: int, cfg, batch_size: int = 3) -> pd.DataFrame:
     g = cfg["gee"]
     region = zones.geometry()
     crop_mask = None
@@ -176,13 +198,25 @@ def fetch_year(ee, zones, year: int, cfg) -> pd.DataFrame:
         stats = stack.reduceRegions(collection=zones, reducer=ee.Reducer.mean(), scale=g["scale_m"], tileScale=4)
         return stats.map(lambda f: f.set({"dekad_start": start.format("YYYY-MM-dd"), "dekad_of_year": d.get("idx")}))
 
-    fcs = ee.FeatureCollection(_dekads(ee, year).map(per_dekad)).flatten()
     cols = ["zone_id", "dekad_start", "dekad_of_year", "ndvi", "ndwi", "n_s2", "vv_db", "vh_db", "rain_mm", "temp_c", "soil_moisture"]
-    return _fc_to_df(fcs.select(cols, retainGeometry=False))
+    specs = _dekad_specs(year)
+    frames = []
+    # Batch dekads in small groups so Earth Engine does not reject 36 concurrent reduceRegions calls.
+    for offset in range(0, len(specs), batch_size):
+        batch = ee.List([{"start": s, "end": e, "idx": idx} for s, e, idx in specs[offset : offset + batch_size]])
+        fcs = ee.FeatureCollection(batch.map(per_dekad)).flatten().select(cols, retainGeometry=False)
+        df = _with_ee_retry(lambda fcs=fcs: _fc_to_df(fcs))
+        if len(df):
+            frames.append(df)
+    return pd.concat(frames, ignore_index=True) if frames else pd.DataFrame(columns=cols)
 
 
-def fetch_panel(cfg, years: Iterable[int] | None = None) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """Pull the full dekadal panel year by year. Returns (panel, zones)."""
+def fetch_panel(
+    cfg,
+    years: Iterable[int] | None = None,
+    cache_dir: Path | str | None = None,
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Pull the full dekadal panel year by year, optionally caching each year to disk."""
     ee = init_ee(cfg["gee"].get("project"))
     zones = build_zones(ee, cfg)
 
@@ -193,23 +227,42 @@ def fetch_panel(cfg, years: Iterable[int] | None = None) -> tuple[pd.DataFrame, 
 
     y0 = int(cfg["gee"]["start_date"][:4])
     y1 = int(cfg["gee"]["end_date"][:4])
-    years = list(years) if years else list(range(y0, y1 + 1))
+    years = list(years) if years is not None else list(range(y0, y1 + 1))
+    years = sorted({int(year) for year in years if y0 <= int(year) <= y1})
+    if not years:
+        raise ValueError(f"No requested years fall within configured range {y0}–{y1}.")
+    cache_path = Path(cache_dir) if cache_dir is not None else None
+    if cache_path is not None:
+        cache_path.mkdir(parents=True, exist_ok=True)
+
     parts = []
     for y in years:
+        year_file = cache_path / f"panel_{y}.csv" if cache_path is not None else None
+        if year_file is not None and year_file.exists():
+            log.info("using cached %d (%s)", y, year_file)
+            parts.append(pd.read_csv(year_file))
+            continue
         log.info("fetching %d", y)
-        parts.append(fetch_year(ee, zones, y, cfg))
+        df = fetch_year(ee, zones, y, cfg)
+        if year_file is not None:
+            df.to_csv(year_file, index=False)
+        parts.append(df)
     panel = pd.concat(parts, ignore_index=True)
     panel["date"] = pd.to_datetime(panel["dekad_start"])
     panel = panel.drop(columns=["dekad_start"]).sort_values(["zone_id", "date"]).reset_index(drop=True)
-    panel = panel[panel["date"] <= pd.Timestamp(cfg["gee"]["end_date"])]
+    panel = panel[panel["date"].between(pd.Timestamp(cfg["gee"]["start_date"]), pd.Timestamp(cfg["gee"]["end_date"]))]
     return panel, keep.reset_index(drop=True)
 
 
 # --------------------------------------------------------------------------- helpers
-def _fc_to_df(fc) -> pd.DataFrame:
-    """Server FeatureCollection -> DataFrame (client side, getInfo). Keep chunks < 5000 rows."""
-    info = fc.getInfo()
-    rows = [f["properties"] for f in info["features"]]
+def _fc_to_df(fc, chunk_size: int = 4000) -> pd.DataFrame:
+    """Download feature properties in bounded chunks rather than one oversized getInfo call."""
+    size = int(fc.size().getInfo())
+    rows = []
+    for offset in range(0, size, chunk_size):
+        count = min(chunk_size, size - offset)
+        features = fc.toList(count, offset).getInfo()
+        rows.extend(feature["properties"] for feature in features)
     return pd.DataFrame(rows)
 
 
@@ -217,11 +270,19 @@ def main():  # pragma: no cover
     ap = argparse.ArgumentParser(description="Earth Engine smoke test / full pull")
     ap.add_argument("--config", default=None)
     ap.add_argument("--check", action="store_true", help="pull a single recent year only")
+    ap.add_argument("--start-year", type=int, default=None, help="override the first year to pull")
+    ap.add_argument("--end-year", type=int, default=None, help="override the last year to pull")
     args = ap.parse_args()
     from .config import load_config, data_dir
 
     cfg = load_config(args.config)
     years = [int(cfg["gee"]["end_date"][:4]) - 1] if args.check else None
+    if args.start_year is not None or args.end_year is not None:
+        start = args.start_year if args.start_year is not None else int(cfg["gee"]["start_date"][:4])
+        end = args.end_year if args.end_year is not None else int(cfg["gee"]["end_date"][:4])
+        if start > end:
+            ap.error("--start-year must be less than or equal to --end-year")
+        years = range(start, end + 1)
     panel, zones = fetch_panel(cfg, years)
     out = data_dir(cfg)
     panel.to_csv(out / "panel_raw.csv", index=False)

@@ -13,6 +13,7 @@ sys.path.insert(0, str(ROOT))
 warnings.filterwarnings("ignore")
 
 from agrisense import alerts as A  # noqa: E402
+from agrisense import gee_data as G  # noqa: E402
 from agrisense import risk as R  # noqa: E402
 from agrisense import validate_survey as V  # noqa: E402
 from agrisense.config import load_config  # noqa: E402
@@ -74,6 +75,21 @@ def test_features_are_causal_in_test_period(cfg_fast, synth):
     _same(f1, f2, cutoff)  # lags, rolling windows and carry-forward must look backwards only
 
 
+def test_missing_environmental_features_do_not_backfill_from_the_future(cfg_fast, synth):
+    panel = synth[0].copy()
+    cutoff = pd.Timestamp("2025-06-01")
+    missing = panel["date"].between("2025-01-01", cutoff)
+    panel.loc[missing, ["soil_moisture", "temp_c"]] = np.nan
+    changed = panel.copy()
+    future = changed["date"] > cutoff
+    changed.loc[future, "soil_moisture"] = 0.9
+    changed.loc[future, "temp_c"] = 40.0
+
+    f1 = build_features(panel, cfg_fast)
+    f2 = build_features(changed, cfg_fast)
+    _same(f1, f2, cutoff)
+
+
 def test_carry_forward_path_is_causal(cfg_fast, synth):
     """With SAR fill off, optical gaps are bridged only by the carry-forward step. That path must also be causal."""
     cfg = load_config(overrides={"features": {"sar_gapfill": False}})
@@ -97,6 +113,8 @@ def test_train_test_embargo(cfg_fast, synth):
 # ------------------------------------------------------------------ pipeline outputs
 def test_pipeline_outputs_and_skill(pipeline):
     summary, out = pipeline
+    assert summary["model_algorithm"] in summary["cv_scores"]
+    assert summary["model_algorithm"] == min(summary["cv_scores"], key=summary["cv_scores"].get)
     for f in ("risk_latest.csv", "forecast_latest.csv", "alerts.csv", "metrics.csv", "season_index.csv",
               "webmap.html", "REPORT.md", "model.joblib", "run_summary.json", "class_reliability.csv"):
         assert (out / f).exists(), f
@@ -107,6 +125,109 @@ def test_pipeline_outputs_and_skill(pipeline):
     assert 0.75 <= cov <= 0.99, f"coverage {cov}"
     assert "SYNTHETIC" in (out / "REPORT.md").read_text()
     assert "SYNTHETIC" in (out / "webmap.html").read_text()
+
+
+def test_gee_feature_download_is_chunked():
+    rows = [{"properties": {"zone_id": f"Z{i}"}} for i in range(5)]
+
+    class Value:
+        def __init__(self, value):
+            self.value = value
+
+        def getInfo(self):
+            return self.value
+
+    class FeatureCollection:
+        def __init__(self):
+            self.calls = []
+
+        def size(self):
+            return Value(len(rows))
+
+        def toList(self, count, offset):
+            self.calls.append((count, offset))
+            return Value(rows[offset : offset + count])
+
+    fc = FeatureCollection()
+    frame = G._fc_to_df(fc, chunk_size=2)
+    assert frame["zone_id"].tolist() == [f"Z{i}" for i in range(5)]
+    assert fc.calls == [(2, 0), (2, 2), (1, 4)]
+
+
+def test_build_zones_filters_and_grids_asset():
+    calls = []
+
+    class FakeFeature:
+        def __init__(self, idx):
+            self.idx = idx
+            self.props = {}
+
+        def get(self, key):
+            return self.idx if key == "system:index" else self.props.get(key)
+
+        def set(self, key, val):
+            self.props[key] = val
+            return self
+
+    class FakeGrid:
+        def map(self, fn):
+            return [fn(FakeFeature("1,2")) for _ in range(1)]
+
+    class FakeGeom:
+        def coveringGrid(self, proj, size_m):
+            calls.append(("coveringGrid", proj, size_m))
+            return FakeGrid()
+
+    class FakeCollection:
+        def __init__(self, asset_id):
+            calls.append(("FeatureCollection", asset_id))
+
+        def filter(self, flt):
+            calls.append(("filter", flt))
+            return self
+
+        def geometry(self):
+            return FakeGeom()
+
+    class FakeStr:
+        def __init__(self, val):
+            self.val = str(val)
+
+        def replace(self, old, new):
+            return FakeStr(self.val.replace(old, new))
+
+        def cat(self, other):
+            return FakeStr(self.val + str(other.val))
+
+        def __str__(self):
+            return self.val
+
+    class FakeEE:
+        class Filter:
+            @staticmethod
+            def eq(field, value):
+                return (field, value)
+
+        FeatureCollection = FakeCollection
+        Projection = staticmethod(lambda epsg: ("proj", epsg))
+        String = FakeStr
+
+    cfg = {
+        "aoi": {
+            "asset_id": "FAO/GAUL/2015/level2",
+            "asset_filter": {"ADM0_NAME": "Kenya", "ADM2_NAME": "Kericho"},
+            "grid_over_asset": True,
+            "utm_epsg": "EPSG:32736",
+            "grid_size_m": 5000,
+            "bbox": [0, 0, 1, 1],
+        }
+    }
+    zones = G.build_zones(FakeEE, cfg)
+    assert str(zones[0].props["zone_id"]) == "Z1_2"
+    assert ("FeatureCollection", "FAO/GAUL/2015/level2") in calls
+    assert ("filter", ("ADM0_NAME", "Kenya")) in calls
+    assert ("filter", ("ADM2_NAME", "Kericho")) in calls
+    assert ("coveringGrid", ("proj", "EPSG:32736"), 5000) in calls
 
 
 def test_risk_classes_are_informative(pipeline):

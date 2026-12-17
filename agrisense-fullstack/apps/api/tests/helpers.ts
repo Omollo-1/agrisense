@@ -52,7 +52,7 @@ export const goodUser = { fullName: "Jerry Otana", email: "jerry@example.com", p
 export async function seedDashboard(db: Db): Promise<void> {
   await db.query(
     "INSERT INTO model_runs (data_source, is_synthetic, pilot_area, run_at, latest_dekad, forecast_target, n_zones, skill_vs_climatology, interval_coverage_80, event_f1) VALUES (?,?,?,?,?,?,?,?,?,?)",
-    ["SYNTHETIC (pipeline test only)", 1, "West Kano", new Date("2026-12-01T10:00:00Z"), "2026-11-21", "2026-12-21", 3, 0.2, 0.95, 0.45],
+    ["SYNTHETIC (pipeline test only)", 1, "Synthetic demo area", new Date("2026-12-01T10:00:00Z"), "2026-11-21", "2026-12-21", 3, 0.2, 0.95, 0.45],
   );
   await db.query("INSERT INTO zones (zone_id, lat, lon, cropland_frac) VALUES ('Z000',-0.2,34.9,0.8),('Z001',-0.2,34.92,0.6),('Z002',-0.18,34.9,0.5)");
   await db.query(

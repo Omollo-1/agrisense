@@ -32,6 +32,11 @@ export interface ModelRun {
   latestDekad: string;
   forecastTarget: string;
   nZones: number;
+  modelAlgorithm: string;
+  trainingRows: number | null;
+  testRows: number | null;
+  testRmse: number | null;
+  cvPinballLoss: number | null;
   skillVsClimatology: number | null;
   intervalCoverage80: number | null;
   eventF1: number | null;

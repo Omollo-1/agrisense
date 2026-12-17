@@ -69,6 +69,14 @@ def _climatology(df: pd.DataFrame, col: str, train_mask: pd.Series, stats=("mean
     return g
 
 
+def _causal_environment_fill(df: pd.DataFrame, col: str, train_mask: pd.Series) -> pd.DataFrame:
+    fallback = f"_{col}_clim"
+    climatology = _climatology(df, col, train_mask, stats=("mean",)).rename(columns={"mean": fallback})
+    df = df.merge(climatology, on=["zone_id", "dekad_of_year"], how="left")
+    df[col] = df.groupby("zone_id")[col].transform(lambda s: s.ffill()).fillna(df[fallback])
+    return df.drop(columns=[fallback])
+
+
 # --------------------------------------------------------------------------- SAR gap fill
 def sar_gapfill(df: pd.DataFrame, train_mask: pd.Series) -> pd.Series:
     """Predict NDVI from Sentinel-1 where optical is missing. Fitted on training rows only."""
@@ -146,11 +154,11 @@ def build_features(panel: pd.DataFrame, cfg, horizon: int | None = None) -> pd.D
         c = _climatology(df, f"rain_{w}", train, stats=("mean",)).rename(columns={"mean": f"_rclim_{w}"})
         df = df.merge(c, on=["zone_id", "dekad_of_year"], how="left")
         df[f"rain_ratio_{w[:2]}"] = df[f"rain_{w}"] / df[f"_rclim_{w}"].clip(lower=5.0)
-    df["soil_moisture"] = df.groupby("zone_id")["soil_moisture"].transform(lambda s: s.ffill().bfill())
+    df = _causal_environment_fill(df, "soil_moisture", train)
     smc = _climatology(df, "soil_moisture", train, stats=("mean",)).rename(columns={"mean": "_smclim"})
     df = df.merge(smc, on=["zone_id", "dekad_of_year"], how="left")
     df["sm_anom"] = df["soil_moisture"] - df["_smclim"]
-    df["temp_c"] = df.groupby("zone_id")["temp_c"].transform(lambda s: s.ffill().bfill())
+    df = _causal_environment_fill(df, "temp_c", train)
 
     # 4. Radar features. vv_drop compares to the PREVIOUS six dekads (shifted, so no self-reference).
     df["vv_db"] = df.groupby("zone_id")["vv_db"].transform(lambda s: s.ffill(limit=1))

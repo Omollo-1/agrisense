@@ -54,7 +54,7 @@ const buttonVariants = {
   ghost: { bg: "transparent", pressed: "rgba(255,255,255,0.15)", fg: colors.primaryText, border: colors.primaryText },
 } as const;
 
-/* ------------------------------------------------------------------ Input */
+/*Input */
 export interface InputProps extends Omit<TextInputProps, "style"> {
   label: string;
   error?: string | undefined;

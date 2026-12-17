@@ -121,6 +121,28 @@ export function DashboardPage() {
             </p>
           )}
 
+          {run && (
+            <Card title="Model evaluation" headingLevel={2}>
+              <dl style={{ display: "grid", gridTemplateColumns: "max-content 1fr", gap: "0.25rem 1rem", margin: 0 }}>
+                <dt>Selected algorithm</dt>
+                <dd style={{ margin: 0 }}>{run.modelAlgorithm === "unknown" ? "Not recorded" : run.modelAlgorithm.replace(/_/g, " ")}</dd>
+                <dt>Training rows</dt>
+                <dd style={{ margin: 0 }}>{run.trainingRows?.toLocaleString() ?? "Not recorded"}</dd>
+                <dt>Held-out test rows</dt>
+                <dd style={{ margin: 0 }}>{run.testRows?.toLocaleString() ?? "Not recorded"}</dd>
+                <dt>Held-out RMSE</dt>
+                <dd style={{ margin: 0 }}>{run.testRmse === null ? "Not recorded" : formatNumber(run.testRmse, 3)}</dd>
+                <dt>CV pinball loss</dt>
+                <dd style={{ margin: 0 }}>{run.cvPinballLoss === null ? "Not recorded" : formatNumber(run.cvPinballLoss, 3)}</dd>
+                <dt>Skill vs climatology</dt>
+                <dd style={{ margin: 0 }}>{run.skillVsClimatology === null ? "Not recorded" : formatPercent(run.skillVsClimatology)}</dd>
+                <dt>80% interval coverage</dt>
+                <dd style={{ margin: 0 }}>{run.intervalCoverage80 === null ? "Not recorded" : formatPercent(run.intervalCoverage80)}</dd>
+              </dl>
+              <p>Model selection uses expanding-window time-series cross-validation. Held-out metrics are reported separately and are not used to select the model.</p>
+            </Card>
+          )}
+
           <section aria-labelledby="counts-h">
             <h2 id="counts-h">Zones by risk</h2>
             <ul style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(9rem, 1fr))", gap: "0.75rem", listStyle: "none", padding: 0 }}>

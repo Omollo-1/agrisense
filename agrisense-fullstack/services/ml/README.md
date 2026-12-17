@@ -1,46 +1,46 @@
 # AgriSense Kenya v2
 
-Field-level crop stress and flood early warning for the **West Kano Irrigation Scheme** (Kisumu County). Built from scratch as a modular, tested pipeline: Earth Engine data, a leak-free forecast model with honest uncertainty, transparent risk rules, SMS and WhatsApp alerts in English and Kiswahili, and a ground-truth survey kit that turns the demo into evidence.
+Field-level crop stress and flood early warning for **Kericho County**. The pipeline combines Earth Engine data, a leak-free forecast model with calibrated uncertainty, transparent risk rules, SMS and WhatsApp alerts in English and Kiswahili, and a ground-truth survey kit.
 
 ## What is new compared with v1
 
 | # | Improvement | Why it matters |
 |---|---|---|
-| 1 | **Sentinel-1 radar fused with Sentinel-2** | Kano is cloudy in the rains, exactly when crops are at risk. SAR fills the optical gaps and detects flooding, so the product covers drought **and** flood. |
+| 1 | **Sentinel-1 radar fused with Sentinel-2** | Optical imagery can be cloudy during crop stress. SAR fills optical gaps and helps detect flooding, covering drought **and** flood. |
 | 2 | **Cropland-only signal** (ESA WorldCover mask) | Papyrus wetlands and trees no longer dilute the crop signal. |
 | 3 | **Zones and a 10-day (dekadal) time step** | Standard in food-security monitoring, comparable to CHIRPS and FEWS NET products. |
 | 4 | **Anomaly-based forecasting** (vs the zone's own seasonal normal) | Skill is not inflated by "the rains make things green". Compared with persistence and climatology baselines. |
-| 5 | **Leak-free by construction, with tests that can fail** | Climatology and gap-fill models are fitted on training years only; features are strictly backward-looking; the tests were mutation-checked. |
+| 5 | **Leak-free by construction, with tests that can fail** | Climatology and gap-fill models are fitted on training years only; time-varying features are backward-looking. |
 | 6 | **Out-of-time evaluation with an embargo** | The test period (2025 onward) is never touched during tuning. |
-| 7 | **Conformal calibration of the uncertainty band** | The reported 80% band is checked and corrected, not assumed. |
-| 8 | **Risk classes validated out-of-sample** | The report shows how often each class (Normal to Severe) was actually followed by a dry-down. |
-| 9 | **Ground-truth survey kit (KoboToolbox XLSForm) and validator** | Hit rate, false-alarm rate and basis risk against farmer-reported loss. This is what insurers and evaluators ask for. |
-| 10 | **Alerts people can use** | 160-character SMS, English and Kiswahili, with a WhatsApp variant. |
-| 11 | **API with optional API key, Streamlit dashboard, standalone web map** | One pipeline, three ways to consume it. |
-| 12 | **Data-protection-first survey design** | No names, consent first, opt-in phone numbers, aligned with Kenya's Data Protection Act, 2019 (have it reviewed). |
+| 7 | **Empirical quantile-model selection** | XGBoost and histogram gradient boosting are tuned and compared by expanding-window time-series pinball loss; the held-out test period is not used to select the model. |
+| 8 | **Conformal calibration of the uncertainty band** | The reported 80% band is checked and corrected, not assumed. |
+| 9 | **Risk classes validated out-of-sample** | The report shows how often each class (Normal to Severe) was actually followed by a dry-down. |
+| 10 | **Ground-truth survey kit (KoboToolbox XLSForm) and validator** | Hit rate, false-alarm rate and basis risk against farmer-reported loss. |
+| 11 | **Alerts people can use** | 160-character SMS, English and Kiswahili, with a WhatsApp variant. |
+| 12 | **API with optional API key, Streamlit dashboard, standalone web map** | One pipeline, three ways to consume it. |
+| 13 | **Data-protection-first survey design** | No names, consent first, opt-in phone numbers. |
 
 ## Quick start (Colab or local)
 
 ```bash
 pip install -r requirements.txt
 python run_pipeline.py --mode synthetic --trials 5     # offline test of the whole pipeline
-python -m pytest tests -q                              # 15 tests
+python -m pytest tests -q                              # 17 tests
 ```
 
-Real data:
+Real Earth Engine data (the project and AOI asset are configured in `config.yaml`):
 
 ```bash
-# 1. put your scheme boundary (or plot polygons) in Earth Engine as an asset, then set in config.yaml:
-#      aoi.asset_id: "projects/<project>/assets/west_kano_boundary"
-#      gee.project:  "<your-gcp-project-id>"
-# 2. authenticate once
+# Authenticate once in the same local account that runs the pipeline.
 earthengine authenticate
-# 3. smoke-test one year, then run everything
+# Smoke-test the preceding year, then pull the configured range and train.
 python -m agrisense.gee_data --check
 python run_pipeline.py --mode gee
-# with survey data
+# Optional date-limited pull or a validated survey export
+python -m agrisense.gee_data --start-year 2022 --end-year 2024
 python run_pipeline.py --mode gee --use-cache --survey data/survey_export.csv
 ```
+From the monorepo root, `npm run ml:gee:check` and `npm run ml:gee` run the same check and training pipeline. The Cloud project must grant the authenticated account `roles/serviceusage.serviceUsageConsumer`; the GEE asset must also be accessible and verified as the intended pilot boundary before relying on its results.
 
 Serve the results:
 
@@ -57,7 +57,7 @@ config.yaml                 every threshold and path
 run_pipeline.py             end-to-end run, writes outputs/ and REPORT.md
 agrisense/gee_data.py       Sentinel-2 (Cloud Score+), Sentinel-1, CHIRPS, ERA5-Land, WorldCover
 agrisense/features.py       causal features, SAR gap fill, climatology (train years only)
-agrisense/model.py          quantile XGBoost + Optuna + conformal band + baselines
+agrisense/model.py          CV-selected quantile boosting + conformal band + baselines
 agrisense/risk.py           drought and flood scores, classes, season indices, class reliability
 agrisense/alerts.py         SMS and WhatsApp text (en, sw)
 agrisense/validate_survey.py  survey vs satellite index, trigger and basis-risk table
@@ -65,7 +65,7 @@ agrisense/api.py            FastAPI service
 agrisense/webmap.py         standalone web map
 app/dashboard.py            Streamlit dashboard
 survey/                     KoboToolbox form (build_xlsform.py -> .xlsx)
-tests/                      15 tests incl. leakage checks
+tests/                      17 tests incl. leakage checks
 ```
 
 ## How risk is computed (deliberately simple and explainable)
@@ -76,13 +76,13 @@ tests/                      15 tests incl. leakage checks
 
 ## What has and has not been verified
 
-**Verified here (synthetic data):** the whole pipeline runs; 15 tests pass; leakage tests fail when a leak is deliberately introduced; the model beats persistence and climatology on the held-out period; risk classes rise monotonically in observed dry-down rate; the API and dashboard start and respond.
+**Verified here (synthetic data):** the whole pipeline runs; tests cover time-series model selection, causal feature filling, and chunked GEE result handling; the model is compared with persistence and climatology on an untouched held-out period.
 
 **Not verified, and you must do before quoting any number:**
 
-1. `gee_data.py` has **not been run against live Earth Engine** (no authenticated session was available). It compiles and uses only API calls that exist in the current client, but expect to fix small issues on the first run. Use `--check` first.
+1. `gee_data.py` has not been run against the configured live Earth Engine project and Kericho boundary. Authenticate and run `--check` first.
 2. **Synthetic results are not evidence.** Skill, coverage and survey AUCs from `--mode synthetic` only prove the software works. Real skill is whatever the real run reports, which may be lower.
-3. The bbox in `config.yaml` is an **approximate placeholder**. Use the real scheme boundary. (Your earlier shapefile, `kimathi_Boundary.shp`, is the campus boundary and is not the Kano area.)
+3. The bbox in `config.yaml` remains an approximate fallback placeholder; normal GEE runs use the configured Kericho asset.
 4. Risk thresholds are hypotheses until validated against farmer-reported outcomes.
 5. Targets are optical-only, so forecast skill cannot be measured during persistently cloudy dekads.
 6. The Kiswahili alert text needs review by a native speaker or extension officer.

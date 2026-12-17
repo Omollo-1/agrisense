@@ -14,7 +14,12 @@ const zone = (id: string, cls: ZoneRisk["riskClass"], score: number): ZoneRisk =
 });
 const zones = [zone("Z001", "Severe", 0.9), zone("Z002", "Normal", 0.1)];
 const summary: DashboardSummary = {
-  run: { id: 1, dataSource: "SYNTHETIC (pipeline test only)", isSynthetic: true, pilotArea: "West Kano", runAt: "2026-12-01T00:00:00Z", latestDekad: "2026-11-21", forecastTarget: "2026-12-21", nZones: 2, skillVsClimatology: 0.2, intervalCoverage80: 0.9, eventF1: 0.4 },
+  run: {
+    id: 1, dataSource: "SYNTHETIC (pipeline test only)", isSynthetic: true, pilotArea: "Kericho County",
+    runAt: "2026-12-01T00:00:00Z", latestDekad: "2026-11-21", forecastTarget: "2026-12-21", nZones: 2,
+    modelAlgorithm: "xgboost", trainingRows: 1200, testRows: 300, testRmse: 0.05, cvPinballLoss: 0.04,
+    skillVsClimatology: 0.2, intervalCoverage80: 0.9, eventF1: 0.4,
+  },
   riskCounts: { Normal: 1, Watch: 0, Alert: 0, Severe: 1 }, alertCount: 1, zoneCount: 2, topZones: zones,
 };
 
@@ -132,6 +137,10 @@ describe("sign in", () => {
     expect(screen.getByText("DeKUT")).toBeInTheDocument();
     expect(await screen.findByText(/demo data/i)).toBeInTheDocument(); // synthetic data is never presented as real
     expect(screen.getByRole("button", { name: /zone Z001: Severe/i })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Model evaluation" })).toBeInTheDocument();
+    expect(screen.getByText("xgboost")).toBeInTheDocument();
+    expect(screen.getByText("1,200")).toBeInTheDocument();
+    expect(await screen.findByRole("img", { name: /median 30-day-ahead NDVI forecast/i })).toBeInTheDocument();
   });
 
   it("returns to the page the user originally wanted", async () => {

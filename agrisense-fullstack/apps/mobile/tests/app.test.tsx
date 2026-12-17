@@ -13,7 +13,12 @@ const zone = (id: string, cls: ZoneRisk["riskClass"], score: number): ZoneRisk =
 });
 const zones = [zone("Z001", "Severe", 0.9), zone("Z002", "Normal", 0.1)];
 const summary: DashboardSummary = {
-  run: { id: 1, dataSource: "SYNTHETIC", isSynthetic: true, pilotArea: "West Kano", runAt: "2026-12-01T00:00:00Z", latestDekad: "2026-11-21", forecastTarget: "2026-12-21", nZones: 2, skillVsClimatology: 0.2, intervalCoverage80: 0.9, eventF1: 0.4 },
+  run: {
+    id: 1, dataSource: "SYNTHETIC", isSynthetic: true, pilotArea: "Synthetic demo area",
+    runAt: "2026-12-01T00:00:00Z", latestDekad: "2026-11-21", forecastTarget: "2026-12-21", nZones: 2,
+    modelAlgorithm: "unknown", trainingRows: null, testRows: null, testRmse: null, cvPinballLoss: null,
+    skillVsClimatology: 0.2, intervalCoverage80: 0.9, eventF1: 0.4,
+  },
   riskCounts: { Normal: 1, Watch: 0, Alert: 0, Severe: 1 }, alertCount: 1, zoneCount: 2, topZones: zones,
 };
 

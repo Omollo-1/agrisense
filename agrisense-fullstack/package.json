@@ -19,6 +19,8 @@
     "build": "npm run build -w @agrisense/api && npm run build -w @agrisense/web",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "test": "npm run test --workspaces --if-present",
-    "ml:synthetic": "cd services/ml && python run_pipeline.py --mode synthetic --trials 5"
+    "ml:synthetic": "cd services/ml && python run_pipeline.py --mode synthetic --trials 5",
+    "ml:gee:check": "cd services/ml && python -m agrisense.gee_data --check",
+    "ml:gee": "cd services/ml && python run_pipeline.py --mode gee"
   }
 }

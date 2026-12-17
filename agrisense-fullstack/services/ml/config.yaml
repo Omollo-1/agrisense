@@ -3,26 +3,28 @@
 
 project:
   name: "AgriSense Kenya v2"
-  pilot_area: "West Kano Irrigation Scheme, Kisumu County"
+  pilot_area: "Kericho County"
   output_dir: "outputs"
   data_dir: "data"
 
 # ---------------------------------------------------------------------------
-# Area of interest.
-# IMPORTANT: the bbox below is an APPROXIMATE placeholder around the Kano Plains.
-# Replace it with the real scheme boundary (upload as a GEE asset and set
-# aoi.asset_id) before you trust any result. Do not reuse the Kimathi campus file.
+# Area of interest. Uses the Kericho County boundary from FAO GAUL 2015
+# level 2, subdivided into a regular grid. The bbox is only a fallback.
 # ---------------------------------------------------------------------------
 aoi:
-  asset_id: null                 # e.g. "projects/<your-project>/assets/west_kano_boundary"
+  asset_id: "FAO/GAUL/2015/level2"
+  asset_filter:
+    ADM0_NAME: "Kenya"
+    ADM2_NAME: "Kericho"
+  grid_over_asset: true          # subdivide boundary polygon into grid_size_m zones
   bbox: [34.85, -0.30, 35.05, -0.10]   # [min_lon, min_lat, max_lon, max_lat]  PLACEHOLDER
-  grid_size_m: 1000              # zone size when no plot/field polygons are supplied
+  grid_size_m: 5000              # zone size when generating grid zones
   utm_epsg: "EPSG:32736"         # UTM 36S
   min_cropland_fraction: 0.15    # drop zones with less cropland than this
   cropland_only: true            # mask imagery to ESA WorldCover cropland before averaging
 
 gee:
-  project: null                  # your Google Cloud project id registered for Earth Engine
+  project: "operating-rush-505912-s8" # must be registered for Earth Engine
   start_date: "2018-01-01"
   end_date: "2026-11-30"
   scale_m: 20

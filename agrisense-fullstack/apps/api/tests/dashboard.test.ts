@@ -46,7 +46,7 @@ describe("dashboard data", () => {
     expect(res.body.riskCounts).toEqual({ Normal: 1, Watch: 1, Alert: 0, Severe: 1 });
     expect(res.body.zoneCount).toBe(3);
     expect(res.body.alertCount).toBe(2);
-    expect(res.body.run).toMatchObject({ isSynthetic: true, pilotArea: "West Kano", latestDekad: "2026-11-21", skillVsClimatology: 0.2 });
+    expect(res.body.run).toMatchObject({ isSynthetic: true, pilotArea: "Synthetic demo area", latestDekad: "2026-11-21", skillVsClimatology: 0.2 });
     expect(res.body.topZones[0]).toMatchObject({ zoneId: "Z000", riskClass: "Severe" });
   });
 
@@ -96,7 +96,11 @@ describe("ingest", () => {
 
   function fixture(): string {
     const dir = mkdtempSync(path.join(tmpdir(), "ingest-"));
-    write(dir, "run_summary.json", JSON.stringify({ data_source: "Google Earth Engine", pilot_area: "West Kano", run_at: "2026-12-05T08:00:00", latest_dekad: "2026-11-21", forecast_target: "2026-12-21" }));
+    write(dir, "run_summary.json", JSON.stringify({
+      data_source: "Google Earth Engine", pilot_area: "Kericho County", run_at: "2026-12-05T08:00:00",
+      latest_dekad: "2026-11-21", forecast_target: "2026-12-21", model_algorithm: "xgboost",
+      train_rows: 1200, test_rows: 300, cv_pinball_loss: 0.04,
+    }));
     write(dir, "zones.csv", "zone_id,lon,lat,cropland_frac\nA1,34.9,-0.2,0.7\nA2,34.91,-0.2,0.5\n");
     const head = "zone_id,date,target_date,risk_class,risk_level,hazard,risk_score,drought_score,flood_score,ndvi_q10,ndvi_q50,ndvi_q90,fc_z,rain_ratio_30\n";
     write(dir, "risk_latest.csv", head + "A1,2026-11-21,2026-12-21,Alert,2,drought,0.6,0.6,0.1,0.3,0.4,0.5,-1.5,0.5\nA2,2026-11-21,2026-12-21,Normal,0,none,0.1,0.1,0,0.5,0.6,0.7,0.2,1\n");
@@ -112,7 +116,11 @@ describe("ingest", () => {
     const r = await ingest(db, fixture());
     expect(r).toMatchObject({ zones: 2, history: 2, alerts: 1, isSynthetic: false });
     const sum = await request(app).get("/api/dashboard/summary").set("Authorization", `Bearer ${token}`);
-    expect(sum.body.run).toMatchObject({ isSynthetic: false, dataSource: "Google Earth Engine", skillVsClimatology: 0.18, eventF1: null });
+    expect(sum.body.run).toMatchObject({
+      isSynthetic: false, dataSource: "Google Earth Engine", pilotArea: "Kericho County",
+      modelAlgorithm: "xgboost", trainingRows: 1200, testRows: 300, testRmse: 0.05,
+      cvPinballLoss: 0.04, skillVsClimatology: 0.18, eventF1: null,
+    });
     expect(sum.body.riskCounts).toEqual({ Normal: 1, Watch: 0, Alert: 1, Severe: 0 });
   });
 

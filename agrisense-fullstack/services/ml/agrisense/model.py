@@ -7,19 +7,21 @@ Design choices that make this defensible in front of an evaluator or an insurer:
   by simply knowing that the long rains green things up.
 * Quantile regression (q10 / q50 / q90) gives an honest band, and its empirical coverage is
   reported on the untouched test period instead of being assumed.
-* Hyper-parameters are tuned with expanding-window time-series CV and a gap (embargo) so a
-  training target never overlaps the validation window. The test period is never used.
+* Quantile XGBoost and histogram gradient boosting are selected by expanding-window
+  time-series CV and an embargo so a training target never overlaps validation. The test
+  period is never used for selection or tuning.
 * Every result is compared with three baselines: persistence, anomaly persistence, and
   climatology. A model that cannot beat climatology is not a product, and the report says so.
 """
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import joblib
 import numpy as np
 import pandas as pd
+from sklearn.ensemble import HistGradientBoostingRegressor
 from sklearn.metrics import mean_absolute_error, mean_pinball_loss, mean_squared_error
 
 from .features import FEATURE_COLS
@@ -30,13 +32,18 @@ try:
     from xgboost import XGBRegressor
 
     HAVE_XGB = True
-except Exception:  # pragma: no cover
+except ImportError:  # pragma: no cover
     HAVE_XGB = False
-    from sklearn.ensemble import HistGradientBoostingRegressor
 
 
-def _make_model(params: dict, alpha: float, seed: int):
-    if HAVE_XGB:
+def available_algorithms() -> tuple[str, ...]:
+    return ("xgboost", "hist_gradient_boosting") if HAVE_XGB else ("hist_gradient_boosting",)
+
+
+def _make_model(params: dict, alpha: float, seed: int, algorithm: str):
+    if algorithm == "xgboost":
+        if not HAVE_XGB:
+            raise RuntimeError("XGBoost is unavailable; install the declared xgboost dependency.")
         return XGBRegressor(
             objective="reg:quantileerror",
             quantile_alpha=alpha,
@@ -52,15 +59,18 @@ def _make_model(params: dict, alpha: float, seed: int):
             random_state=seed,
             verbosity=0,
         )
-    return HistGradientBoostingRegressor(  # pragma: no cover
-        loss="quantile",
-        quantile=alpha,
-        max_iter=int(params["n_estimators"]),
-        max_depth=int(params["max_depth"]),
-        learning_rate=float(params["learning_rate"]),
-        l2_regularization=float(params["reg_lambda"]),
-        random_state=seed,
-    )
+    if algorithm == "hist_gradient_boosting":
+        return HistGradientBoostingRegressor(
+            loss="quantile",
+            quantile=alpha,
+            max_iter=int(params["n_estimators"]),
+            max_leaf_nodes=int(params["max_leaf_nodes"]),
+            min_samples_leaf=int(params["min_samples_leaf"]),
+            learning_rate=float(params["learning_rate"]),
+            l2_regularization=float(params["reg_lambda"]),
+            random_state=seed,
+        )
+    raise ValueError(f"Unknown model algorithm: {algorithm}")
 
 
 @dataclass
@@ -71,6 +81,9 @@ class Bundle:
     horizon: int
     trained_through: str
     quantiles: list
+    algorithm: str = "xgboost"
+    cv_scores: dict[str, float] = field(default_factory=dict)
+    cv_pinball_loss: float | None = None
     conformal_adj: float = 0.0      # added to the upper band and subtracted from the lower band
     event_z: float = -1.0           # forecast-z threshold that flags a damaging dry-down (tuned on calibration data)
 
@@ -110,18 +123,9 @@ def _cv_folds(train: pd.DataFrame, n_folds: int):
 
 
 # --------------------------------------------------------------------------- tuning
-def tune(train: pd.DataFrame, cfg) -> dict:
-    import optuna
-
-    optuna.logging.set_verbosity(optuna.logging.WARNING)
-    m = cfg["model"]
-    seed = int(m["seed"])
-    folds = list(_cv_folds(train, int(m["cv_folds"])))
-    if not folds:
-        return default_params()
-
-    def objective(trial):
-        p = {
+def _trial_params(trial, algorithm: str) -> dict:
+    if algorithm == "xgboost":
+        return {
             "n_estimators": trial.suggest_int("n_estimators", 80, 500, step=20),
             "max_depth": trial.suggest_int("max_depth", 2, 6),
             "learning_rate": trial.suggest_float("learning_rate", 0.02, 0.2, log=True),
@@ -130,31 +134,80 @@ def tune(train: pd.DataFrame, cfg) -> dict:
             "min_child_weight": trial.suggest_float("min_child_weight", 1.0, 20.0, log=True),
             "reg_lambda": trial.suggest_float("reg_lambda", 0.1, 20.0, log=True),
         }
-        losses = []
-        for tr, va in folds:
-            mdl = _make_model(p, 0.5, seed).fit(tr[FEATURE_COLS], tr["y_anom"])
-            losses.append(mean_pinball_loss(va["y_anom"], mdl.predict(va[FEATURE_COLS]), alpha=0.5))
-        return float(np.mean(losses))
-
-    study = optuna.create_study(direction="minimize", sampler=optuna.samplers.TPESampler(seed=seed))
-    study.optimize(objective, n_trials=int(m["optuna_trials"]), show_progress_bar=False)
-    log.info("best CV pinball %.4f  params %s", study.best_value, study.best_params)
-    return dict(study.best_params)
+    return {
+        "n_estimators": trial.suggest_int("n_estimators", 80, 500, step=20),
+        "max_leaf_nodes": trial.suggest_int("max_leaf_nodes", 15, 63, step=8),
+        "min_samples_leaf": trial.suggest_int("min_samples_leaf", 10, 40, step=5),
+        "learning_rate": trial.suggest_float("learning_rate", 0.02, 0.2, log=True),
+        "reg_lambda": trial.suggest_float("reg_lambda", 0.1, 20.0, log=True),
+    }
 
 
-def default_params() -> dict:
-    return dict(n_estimators=240, max_depth=4, learning_rate=0.05, subsample=0.85, colsample_bytree=0.8, min_child_weight=3.0, reg_lambda=2.0)
+def default_params(algorithm: str) -> dict:
+    if algorithm == "hist_gradient_boosting":
+        return {
+            "n_estimators": 180,
+            "max_leaf_nodes": 31,
+            "min_samples_leaf": 20,
+            "learning_rate": 0.08,
+            "reg_lambda": 1.0,
+        }
+    if algorithm == "xgboost":
+        return dict(n_estimators=240, max_depth=4, learning_rate=0.05, subsample=0.85, colsample_bytree=0.8, min_child_weight=3.0, reg_lambda=2.0)
+    raise ValueError(f"Unknown model algorithm: {algorithm}")
+
+
+def select_model(train: pd.DataFrame, cfg, tune_params: bool = True) -> tuple[str, dict, dict[str, float]]:
+    """Select the quantile regressor with the lowest expanding-window CV pinball loss."""
+    m = cfg["model"]
+    seed = int(m["seed"])
+    folds = list(_cv_folds(train, int(m["cv_folds"])))
+    if not folds:
+        algorithm = available_algorithms()[0]
+        return algorithm, default_params(algorithm), {}
+
+    import optuna
+
+    optuna.logging.set_verbosity(optuna.logging.WARNING)
+    scores: dict[str, float] = {}
+    params_by_algorithm: dict[str, dict] = {}
+    for algorithm in available_algorithms():
+        if tune_params:
+            def objective(trial):
+                p = _trial_params(trial, algorithm)
+                losses = []
+                for tr, va in folds:
+                    mdl = _make_model(p, 0.5, seed, algorithm).fit(tr[FEATURE_COLS], tr["y_anom"])
+                    losses.append(mean_pinball_loss(va["y_anom"], mdl.predict(va[FEATURE_COLS]), alpha=0.5))
+                return float(np.mean(losses))
+
+            study = optuna.create_study(direction="minimize", sampler=optuna.samplers.TPESampler(seed=seed))
+            study.optimize(objective, n_trials=int(m["optuna_trials"]), show_progress_bar=False)
+            params_by_algorithm[algorithm] = dict(study.best_params)
+            scores[algorithm] = float(study.best_value)
+        else:
+            params = default_params(algorithm)
+            params_by_algorithm[algorithm] = params
+            losses = []
+            for tr, va in folds:
+                mdl = _make_model(params, 0.5, seed, algorithm).fit(tr[FEATURE_COLS], tr["y_anom"])
+                losses.append(mean_pinball_loss(va["y_anom"], mdl.predict(va[FEATURE_COLS]), alpha=0.5))
+            scores[algorithm] = float(np.mean(losses))
+
+    winner = min(scores, key=scores.get)
+    log.info("selected %s by time-series CV pinball loss %.4f; candidates %s", winner, scores[winner], scores)
+    return winner, params_by_algorithm[winner], scores
 
 
 # --------------------------------------------------------------------------- fit / predict
-def _fit_raw(train: pd.DataFrame, params: dict, cfg) -> Bundle:
+def _fit_raw(train: pd.DataFrame, params: dict, cfg, algorithm: str) -> Bundle:
     qs = list(cfg["model"]["quantiles"])
     seed = int(cfg["model"]["seed"])
-    models = {q: _make_model(params, q, seed).fit(train[FEATURE_COLS], train["y_anom"]) for q in qs}
-    return Bundle(models, list(FEATURE_COLS), params, int(cfg["model"]["horizon_dekads"]), str(train["target_date"].max().date()), qs)
+    models = {q: _make_model(params, q, seed, algorithm).fit(train[FEATURE_COLS], train["y_anom"]) for q in qs}
+    return Bundle(models, list(FEATURE_COLS), params, int(cfg["model"]["horizon_dekads"]), str(train["target_date"].max().date()), qs, algorithm=algorithm)
 
 
-def calibrate(train: pd.DataFrame, params: dict, cfg) -> tuple[float, float]:
+def calibrate(train: pd.DataFrame, params: dict, cfg, algorithm: str) -> tuple[float, float]:
     """Split-conformal calibration (CQR) on the final training year, plus an event threshold.
 
     Quantile models are routinely over-confident out of sample. We fit on everything before the
@@ -168,7 +221,7 @@ def calibrate(train: pd.DataFrame, params: dict, cfg) -> tuple[float, float]:
     cal = train[train["target_date"] >= cal_start]
     if len(core) < 300 or len(cal) < 80:
         return 0.0, -1.0
-    b = _fit_raw(core, params, cfg)
+    b = _fit_raw(core, params, cfg, algorithm)
     q = predict_anom(b, cal)
     y = cal["y_anom"].to_numpy()
     scores = np.maximum(q[:, 0] - y, y - q[:, -1])            # CQR conformity score
@@ -189,9 +242,11 @@ def calibrate(train: pd.DataFrame, params: dict, cfg) -> tuple[float, float]:
     return adj, best
 
 
-def fit(train: pd.DataFrame, params: dict, cfg) -> Bundle:
-    adj, ez = calibrate(train, params, cfg)
-    b = _fit_raw(train, params, cfg)
+def fit(train: pd.DataFrame, params: dict, cfg, algorithm: str, cv_scores: dict[str, float]) -> Bundle:
+    adj, ez = calibrate(train, params, cfg, algorithm)
+    b = _fit_raw(train, params, cfg, algorithm)
+    b.cv_scores = cv_scores
+    b.cv_pinball_loss = cv_scores.get(algorithm)
     b.conformal_adj, b.event_z = adj, ez
     return b
 
@@ -282,7 +337,7 @@ def train_and_evaluate(df: pd.DataFrame, cfg, tune_params: bool = True):
     train, test = split_train_test(df, cfg)
     if len(train) < 300:
         raise ValueError(f"Only {len(train)} usable training rows. Pull more history or move test_start later.")
-    params = tune(train, cfg) if tune_params else default_params()
-    bundle = fit(train, params, cfg)
+    algorithm, params, cv_scores = select_model(train, cfg, tune_params)
+    bundle = fit(train, params, cfg, algorithm, cv_scores)
     metrics, zone_skill = (evaluate(bundle, test) if len(test) else (pd.DataFrame(), pd.DataFrame()))
     return bundle, metrics, zone_skill, train, test

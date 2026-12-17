@@ -26,6 +26,10 @@ const nullableNum = (v: string | undefined): number | null => {
   const n = Number(v);
   return v === undefined || v === "" || !Number.isFinite(n) ? null : n;
 };
+const nullableInt = (v: unknown): number | null => {
+  const n = Number(v);
+  return Number.isSafeInteger(n) && n >= 0 ? n : null;
+};
 const day = (v: string | undefined): string => String(v ?? "").slice(0, 10);
 
 function chunk<T>(arr: T[], size: number): T[][] {
@@ -63,8 +67,9 @@ export async function ingest(db: Db, outputDir: string): Promise<IngestResult> {
 
     const [run] = await conn.query<ResultSetHeader>(
       `INSERT INTO model_runs (data_source, is_synthetic, pilot_area, run_at, latest_dekad, forecast_target, n_zones,
-                               skill_vs_climatology, interval_coverage_80, event_f1)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                               skill_vs_climatology, interval_coverage_80, event_f1, model_algorithm,
+                               training_rows, test_rows, test_rmse, cv_pinball_loss)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         dataSource,
         isSynthetic ? 1 : 0,
@@ -76,6 +81,11 @@ export async function ingest(db: Db, outputDir: string): Promise<IngestResult> {
         nullableNum(metrics?.skill_vs_climatology),
         nullableNum(metrics?.interval_coverage_80),
         nullableNum(metrics?.event_f1),
+        String(summary.model_algorithm ?? "unknown"),
+        nullableInt(summary.train_rows),
+        nullableInt(summary.test_rows),
+        nullableNum(metrics?.rmse),
+        nullableNum(String(summary.cv_pinball_loss ?? "")),
       ],
     );
     const runId = run.insertId;

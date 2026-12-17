@@ -20,7 +20,7 @@ from fastapi import Depends, FastAPI, Header, HTTPException, Query
 from .risk import CLASSES
 
 app = FastAPI(title="AgriSense Kenya API", version="2.0.0",
-              description="Field-level crop stress and flood early warning for the West Kano pilot.")
+              description="Field-level crop stress and flood early warning for Kericho County.")
 
 
 def _out_dir() -> Path:

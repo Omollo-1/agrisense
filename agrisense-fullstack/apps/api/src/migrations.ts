@@ -128,6 +128,17 @@ export const migrations: Migration[] = [
         ) ${TABLE_OPTS}`,
     ],
   },
+  {
+    id: "004_model_evaluation_metadata",
+    sql: [
+      `ALTER TABLE model_runs
+         ADD COLUMN model_algorithm VARCHAR(80) NOT NULL DEFAULT 'unknown',
+         ADD COLUMN training_rows INT UNSIGNED NULL,
+         ADD COLUMN test_rows INT UNSIGNED NULL,
+         ADD COLUMN test_rmse DECIMAL(8,5) NULL,
+         ADD COLUMN cv_pinball_loss DECIMAL(8,5) NULL`,
+    ],
+  },
 ];
 
 /** Applies pending migrations in order. Safe to run on every deploy. Returns the ids it applied. */

@@ -42,7 +42,7 @@ def load_data(cfg, mode: str, use_cache: bool, n_zones: int):
         return pd.read_csv(raw, parse_dates=["date"]), pd.read_csv(zfile), None
     from agrisense.gee_data import fetch_panel
 
-    panel, zones = fetch_panel(cfg)
+    panel, zones = fetch_panel(cfg, cache_dir=dd / "gee_cache")
     panel.to_csv(raw, index=False)
     zones.to_csv(zfile, index=False)
     return panel, zones, None
@@ -61,6 +61,7 @@ def run(cfg, mode="synthetic", use_cache=False, tune=True, survey_path=None, n_z
 
     log.info("training and evaluating")
     bundle, metrics, zone_skill, train, test = M.train_and_evaluate(feat, cfg, tune_params=tune)
+    model_metrics = metrics[metrics["method"] == "model (q50)"] if len(metrics) else pd.DataFrame()
 
     latest_mask = feat.groupby("zone_id")["date"].transform("max") == feat["date"]
     fc_latest = M.predict(bundle, feat[latest_mask])
@@ -105,7 +106,7 @@ def run(cfg, mode="synthetic", use_cache=False, tune=True, survey_path=None, n_z
     summary = {
         "data_source": "SYNTHETIC (pipeline test only)" if synthetic else "Google Earth Engine",
         "run_at": datetime.now().isoformat(timespec="seconds"),
-        "pilot_area": cfg["project"]["pilot_area"],
+        "pilot_area": "Synthetic demo area (illustrative coordinates)" if synthetic else cfg["project"]["pilot_area"],
         "n_zones": int(panel["zone_id"].nunique()),
         "panel_start": str(panel["date"].min().date()),
         "panel_end": str(panel["date"].max().date()),
@@ -113,6 +114,10 @@ def run(cfg, mode="synthetic", use_cache=False, tune=True, survey_path=None, n_z
         "forecast_target": str(pd.Timestamp(risk_latest["target_date"].max()).date()) if len(risk_latest) else None,
         "train_rows": int(len(train)),
         "test_rows": int(len(test)),
+        "model_algorithm": bundle.algorithm,
+        "cv_pinball_loss": bundle.cv_pinball_loss,
+        "cv_scores": bundle.cv_scores,
+        "test_rmse": float(model_metrics.iloc[0]["rmse"]) if len(model_metrics) else None,
         "best_params": bundle.params,
         "conformal_adj": bundle.conformal_adj,
         "event_z": bundle.event_z,
@@ -132,7 +137,13 @@ def write_report(out: Path, s: dict, metrics: pd.DataFrame, zone_skill: pd.DataF
         L += ["> **SYNTHETIC DATA.** This run only proves the pipeline works end to end. None of the numbers below are evidence of real-world skill.", ""]
     L += [f"- Data source: {s['data_source']}", f"- Pilot area: {s['pilot_area']}", f"- Zones: {s['n_zones']}",
           f"- Panel: {s['panel_start']} to {s['panel_end']}", f"- Latest dekad: {s['latest_dekad']}  (forecast for {s['forecast_target']})",
+          f"- Selected model: {s['model_algorithm']} (time-series CV median pinball loss {s['cv_pinball_loss']:.4f})" if s["cv_pinball_loss"] is not None else f"- Selected model: {s['model_algorithm']}",
           f"- Train rows: {s['train_rows']}, out-of-time test rows: {s['test_rows']} (test starts {cfg['model']['test_start']})", ""]
+    if s.get("cv_scores"):
+        L += ["CV median pinball loss by candidate:", ""]
+        for name, score in sorted(s["cv_scores"].items(), key=lambda item: item[1]):
+            L.append(f"- {name}: {score:.4f}")
+        L.append("")
     if len(metrics):
         m = metrics.set_index("method")
         mm = m.loc["model (q50)"]
