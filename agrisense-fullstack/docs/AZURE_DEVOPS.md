@@ -5,8 +5,9 @@ The YAML was validated for syntax only. It has **not been run** against a real A
 
 ## 1. Repo, boards, branch policy
 1. Azure DevOps → new project → **Repos** → push this folder.
-2. **Branch policy on `main`**: require a PR, 1 reviewer, and the `CI` build to pass.
-3. **Boards**: create Epics for *API*, *Web*, *Mobile*, *Data/ML*; add the open items from the README "Known limits".
+2. Use short-lived app-scoped branches (for example `web/<task>`, `mobile/<task>`, `api/<task>`, or `shared/<task>`) from `main`; open reviewed PRs back to `main`. Keep `main` as the single integration branch rather than maintaining permanent app branches.
+3. **Branch policy on `main`**: require a PR, 1 reviewer, and the `CI` build to pass. The PR pipeline typechecks and tests all workspaces, including both UI libraries and both apps, so shared changes are checked together.
+4. **Boards**: create Epics for *API*, *Web*, *Mobile*, *Data/ML*; add the open items from the README "Known limits".
 
 ## 2. Azure resources (one resource group, e.g. `rg-agrisense-prod`, region South Africa North or West Europe)
 | Resource | Notes |

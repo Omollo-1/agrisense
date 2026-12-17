@@ -27,6 +27,13 @@ npm run dev:mobile  # Expo; set EXPO_PUBLIC_API_URL (Android emulator: http://10
 ```
 `npm run typecheck` and `npm test` run everything. API tests need a MySQL they can wipe (`agrisense_test`; override with `TEST_DB_*`).
 
+## App development workflow
+This is a monorepo: `apps/api`, `apps/web`, and `apps/mobile` are developed from the same `main` branch. Use short-lived, app-scoped branches such as `web/dashboard`, `mobile/map-screen`, `api/alerts`, or `shared/theme-update`; create them from the latest `main` and open a PR back to `main`. Do not keep permanent branches per app, since they drift and make shared changes harder to synchronize.
+
+Web and mobile have platform-specific UI components, but should follow the same design language. Put shared design tokens and API contracts in `packages/shared`; when a change affects a shared package, update every affected app in the same PR. The PR pipeline typechecks and tests all workspaces before merge.
+
+Keep your branch current with `main` while working, and merge only through reviewed PRs. See [the branch policy and pipeline setup](docs/AZURE_DEVOPS.md#1-repo-boards-branch-policy) for the required `main` protections.
+
 ## How auth works
 New registrations are held as pending until the email address is verified with a six-digit code sent through SMTP. Codes expire after 10 minutes, are stored as keyed hashes, and have a limited number of attempts. After verification, the user signs in normally; registration does not automatically create a session. Configure `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD`, and `SMTP_FROM` in `apps/api/.env` (or Azure App Service settings) before enabling real signups. Keep credentials out of source control.
 
